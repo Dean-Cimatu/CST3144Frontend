@@ -10,16 +10,14 @@
 <body>
     <div id="app">
 
-        <!-- Header with the shopping cart button -->
         <header>
             <h1>{{ siteName }}</h1>
-            <!-- Enabled only when the cart has items (or when already on the cart page, so the user can go back) -->
             <button v-on:click="toggleCart" v-bind:disabled="numberOfItems === 0 && !displayCart">
                 {{ displayCart ? 'Back to Lessons' : 'Cart (' + numberOfItems + ')' }}
             </button>
         </header>
 
-        <!-- LESSONS PAGE -->
+        <!-- lessons page -->
         <main v-if="!displayCart">
             <p>
                 <label>Sort by
@@ -50,7 +48,7 @@
             </div>
         </main>
 
-        <!-- CART + CHECKOUT PAGE -->
+        <!-- cart and checkout -->
         <main v-else>
             <h2>Your Cart</h2>
             <p v-if="numberOfItems === 0">Your cart is empty.</p>
@@ -73,7 +71,6 @@
                 <span v-if="order.phone && !phoneIsValid">Numbers only</span>
             </p>
 
-            <!-- Always visible, only enabled when name + phone are valid -->
             <button v-on:click="submitCheckout" v-bind:disabled="!canCheckout">Checkout</button>
 
             <p v-if="orderConfirmed">Thank you {{ confirmedName }}, your order has been submitted!</p>
@@ -83,25 +80,23 @@
     <script type="module">
         const { createApp } = Vue
 
-        // address of the back-end server hosted on render.com
         const BASE_URL = 'https://m01046382-cst3144backend.onrender.com'
 
         const myApp = createApp({
             data() {
                 return {
                     siteName: 'After School Club',
-                    lessons: [],                    // filled from the back-end by fetchData()
-                    cart: [],                       // stores lesson IDs, one entry per space
-                    displayCart: false,             // false = lessons page, true = cart page
-                    sortType: 'subject',            // subject, location, price or availability
-                    ascending: true,                // true = A-Z / low-high, false = Z-A / high-low
+                    lessons: [],
+                    cart: [],               // lesson ids, one per space
+                    displayCart: false,
+                    sortType: 'subject',
+                    ascending: true,
                     order: { name: '', phone: '' },
                     orderConfirmed: false,
                     confirmedName: ''
                 }
             },
             computed: {
-                // copy of the lessons array sorted by sortType, in ascending or descending order
                 sortedLessons() {
                     const type = this.sortType
                     const direction = this.ascending ? 1 : -1
@@ -114,18 +109,15 @@
                 numberOfItems() {
                     return this.cart.length
                 },
-                // lessons that have at least one space in the cart
                 lessonsInCart() {
                     return this.lessons.filter(lesson => this.cartCount(lesson.id) > 0)
                 },
                 cartTotal() {
                     return this.lessonsInCart.reduce((total, lesson) => total + lesson.price * this.cartCount(lesson.id), 0)
                 },
-                // letters (and spaces between names) only
                 nameIsValid() {
                     return /^[A-Za-z]+( [A-Za-z]+)*$/.test(this.order.name)
                 },
-                // digits only
                 phoneIsValid() {
                     return /^[0-9]+$/.test(this.order.phone)
                 },
@@ -137,13 +129,11 @@
                 this.fetchData()
             },
             methods: {
-                // GET all lessons from the server
                 async fetchData() {
                     const url = BASE_URL + '/lessons'
                     let response = await fetch(url)
                     this.lessons = await response.json()
                 },
-                // images are served by the back-end's static file middleware
                 imageUrl(lesson) {
                     return BASE_URL + '/' + lesson.image
                 },
@@ -157,7 +147,6 @@
                 canAddToCart(lesson) {
                     return lesson.availability > 0
                 },
-                // how many copies of this lesson ID are in the cart
                 cartCount(id) {
                     return this.cart.filter(itemId => itemId === id).length
                 },
@@ -171,7 +160,6 @@
                 toggleCart() {
                     this.displayCart = !this.displayCart
                 },
-                // POST the order to the server, then show the confirmation
                 async submitCheckout() {
                     const orderData = {
                         name: this.order.name,
