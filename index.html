@@ -20,6 +20,9 @@
         <!-- lessons page -->
         <main v-if="!displayCart">
             <p>
+                <label>Search <input type="text" v-model="searchText" v-on:input="searchLessons"></label>
+            </p>
+            <p>
                 <label>Sort by
                     <select v-model="sortType">
                         <option value="subject">Subject</option>
@@ -91,6 +94,8 @@
                     displayCart: false,
                     sortType: 'subject',
                     ascending: true,
+                    searchText: '',
+                    searchIDs: null,        // ids returned by /search, null = show all
                     order: { name: '', phone: '' },
                     orderConfirmed: false,
                     confirmedName: ''
@@ -100,7 +105,8 @@
                 sortedLessons() {
                     const type = this.sortType
                     const direction = this.ascending ? 1 : -1
-                    return this.lessons.slice().sort(function(a, b) {
+                    const found = this.lessons.filter(lesson => this.searchIDs === null || this.searchIDs.includes(lesson.id))
+                    return found.sort(function(a, b) {
                         if (a[type] > b[type]) return 1 * direction
                         if (a[type] < b[type]) return -1 * direction
                         return 0
@@ -155,6 +161,20 @@
                     if (index !== -1) {
                         this.cart.splice(index, 1)
                         lesson.availability++
+                    }
+                },
+                // search on the server as the user types
+                async searchLessons() {
+                    const text = this.searchText.trim()
+                    if (text === '') {
+                        this.searchIDs = null
+                        return
+                    }
+                    let response = await fetch(BASE_URL + '/search?q=' + encodeURIComponent(text))
+                    let results = await response.json()
+                    // ignore old replies if the user has kept typing
+                    if (text === this.searchText.trim()) {
+                        this.searchIDs = results.map(lesson => lesson.id)
                     }
                 },
                 toggleCart() {
