@@ -21,6 +21,14 @@
         <main v-if="!displayCart">
             <p>
                 <label>Search <input type="text" v-model="searchText" v-on:input="searchLessons"></label>
+                <label>Teacher
+                    <select v-model="teacherID" v-on:change="filterByTeacher">
+                        <option value="">All teachers</option>
+                        <option v-for="teacher in teachers" v-bind:key="teacher.id" v-bind:value="teacher.id">
+                            {{ teacher.firstName }} {{ teacher.lastName }}
+                        </option>
+                    </select>
+                </label>
             </p>
             <p>
                 <label>Sort by
@@ -46,6 +54,7 @@
                     <p>Location: {{ lesson.location }}</p>
                     <p>Price: &pound;{{ lesson.price }}</p>
                     <p>Spaces left: {{ lesson.availability }}</p>
+                    <p>Teacher: {{ teacherName(lesson) }}</p>
                     <button v-on:click="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">Add to Cart</button>
                 </div>
             </div>
@@ -96,6 +105,9 @@
                     ascending: true,
                     searchText: '',
                     searchIDs: null,        // ids returned by /search, null = show all
+                    teachers: [],
+                    teacherID: '',          // '' = all teachers
+                    teacherLessonIDs: null, // ids returned by /teachers/:id/lessons, null = show all
                     order: { name: '', phone: '' },
                     orderConfirmed: false,
                     confirmedName: ''
@@ -105,7 +117,9 @@
                 sortedLessons() {
                     const type = this.sortType
                     const direction = this.ascending ? 1 : -1
-                    const found = this.lessons.filter(lesson => this.searchIDs === null || this.searchIDs.includes(lesson.id))
+                    const found = this.lessons.filter(lesson =>
+                        (this.searchIDs === null || this.searchIDs.includes(lesson.id)) &&
+                        (this.teacherLessonIDs === null || this.teacherLessonIDs.includes(lesson.id)))
                     return found.sort(function(a, b) {
                         if (a[type] > b[type]) return 1 * direction
                         if (a[type] < b[type]) return -1 * direction
@@ -133,6 +147,7 @@
             },
             created() {
                 this.fetchData()
+                this.fetchTeachers()
             },
             methods: {
                 async fetchData() {
@@ -176,6 +191,24 @@
                     if (text === this.searchText.trim()) {
                         this.searchIDs = results.map(lesson => lesson.id)
                     }
+                },
+                async fetchTeachers() {
+                    let response = await fetch(BASE_URL + '/teachers')
+                    this.teachers = await response.json()
+                },
+                // show only the lessons the chosen teacher teaches
+                async filterByTeacher() {
+                    if (this.teacherID === '') {
+                        this.teacherLessonIDs = null
+                        return
+                    }
+                    let response = await fetch(BASE_URL + '/teachers/' + this.teacherID + '/lessons')
+                    let results = await response.json()
+                    this.teacherLessonIDs = results.map(lesson => lesson.id)
+                },
+                teacherName(lesson) {
+                    const teacher = this.teachers.find(t => t.lessons.includes(lesson.id))
+                    return teacher ? teacher.firstName + ' ' + teacher.lastName : ''
                 },
                 toggleCart() {
                     this.displayCart = !this.displayCart
