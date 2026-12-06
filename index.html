@@ -23,10 +23,17 @@
             <h2>Your Cart</h2>
             <p v-if="numberOfItems === 0">Your cart is empty.</p>
             <ul>
-                <li v-for="lesson in lessonsInCart" v-bind:key="lesson.id">
-                    {{ lesson.subject }} ({{ lesson.location }}) x {{ cartCount(lesson.id) }}
-                    = &pound;{{ lesson.price * cartCount(lesson.id) }}
-                    <button v-on:click="removeFromCart(lesson)">Remove</button>
+                <li v-for="(item, index) in cart" v-bind:key="index">
+                    {{ lessonById(item.lessonID).subject }} ({{ lessonById(item.lessonID).location }})
+                    &pound;{{ lessonById(item.lessonID).price }}
+                    <select v-model="item.date">
+                        <option v-for="day in availableDates(lessonById(item.lessonID))" v-bind:key="day.value" v-bind:value="day.value">{{ day.label }}</option>
+                    </select>
+                    <select v-model="item.time">
+                        <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
+                    </select>
+                    <span v-if="hasClash(index)">You already have a session at this time</span>
+                    <button v-on:click="removeFromCart(index)">Remove</button>
                 </li>
             </ul>
             <p v-if="numberOfItems > 0">Total: &pound;{{ cartTotal }}</p>
@@ -123,7 +130,20 @@
                     <p>Price: &pound;{{ lesson.price }}</p>
                     <p>Spaces left: {{ lesson.availability }}</p>
                     <p>Teacher: {{ teacherName(lesson) }}</p>
+                    <p>Days: {{ teacherDays(lesson) }}, {{ openTime }} - {{ closeTime }}</p>
                     <button v-on:click="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">Add to Cart</button>
+                    <!-- after adding, choose the date and hour for that session -->
+                    <div v-if="pickerIndex !== null && cart[pickerIndex] && cart[pickerIndex].lessonID === lesson.id">
+                        <p>Choose your session</p>
+                        <select v-model="cart[pickerIndex].date">
+                            <option v-for="day in availableDates(lesson)" v-bind:key="day.value" v-bind:value="day.value">{{ day.label }}</option>
+                        </select>
+                        <select v-model="cart[pickerIndex].time">
+                            <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
+                        </select>
+                        <button v-on:click="pickerIndex = null">Done</button>
+                        <p v-if="hasClash(pickerIndex)">You already have a session at this time</p>
+                    </div>
                 </div>
             </div>
         </main>
@@ -139,7 +159,11 @@
                 return {
                     siteName: 'After School Club',
                     lessons: [],
-                    cart: [],               // lesson ids, one per space
+                    cart: [],               // one { lessonID, date, time } per booked space
+                    pickerIndex: null,      // cart item whose date/time picker is open
+                    openTime: '10:00',
+                    closeTime: '18:00',
+                    hours: ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'],
                     displayCart: false,
                     sortType: 'subject',
                     ascending: true,
@@ -224,10 +248,17 @@
                 imageUrl(lesson) {
                     return BASE_URL + '/' + lesson.image
                 },
+                // one click adds a space (first free date at 10:00), then the picker lets the user change it
                 addToCart(lesson) {
                     if (this.canAddToCart(lesson)) {
-                        this.cart.push(lesson.id)
+                        const dates = this.availableDates(lesson)
+                        this.cart.push({
+                            lessonID: lesson.id,
+                            date: dates.length > 0 ? dates[0].value : '',
+                            time: this.hours[0]
+                        })
                         lesson.availability--
+                        this.pickerIndex = this.cart.length - 1
                         this.orderConfirmed = false
                     }
                 },
@@ -235,14 +266,54 @@
                     return lesson.availability > 0
                 },
                 cartCount(id) {
-                    return this.cart.filter(itemId => itemId === id).length
+                    return this.cart.filter(item => item.lessonID === id).length
                 },
-                removeFromCart(lesson) {
-                    const index = this.cart.indexOf(lesson.id)
-                    if (index !== -1) {
-                        this.cart.splice(index, 1)
-                        lesson.availability++
+                removeFromCart(index) {
+                    const lesson = this.lessonById(this.cart[index].lessonID)
+                    this.cart.splice(index, 1)
+                    lesson.availability++
+                    this.pickerIndex = null
+                },
+                lessonById(id) {
+                    return this.lessons.find(lesson => lesson.id === id)
+                },
+                teacherFor(lesson) {
+                    return this.teachers.find(t => t.lessons.includes(lesson.id))
+                },
+                teacherDays(lesson) {
+                    const teacher = this.teacherFor(lesson)
+                    return teacher && teacher.days ? teacher.days.join(', ') : ''
+                },
+                // the next 4 weeks of dates that fall on the teacher's working days
+                availableDates(lesson) {
+                    const teacher = this.teacherFor(lesson)
+                    if (!teacher || !teacher.days) return []
+                    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+                    const dates = []
+                    const day = new Date()
+                    for (let i = 1; i <= 28; i++) {
+                        day.setDate(day.getDate() + 1)
+                        if (teacher.days.includes(dayNames[day.getDay()])) {
+                            dates.push({ value: this.toYMD(day), label: this.formatDate(day) })
+                        }
                     }
+                    return dates
+                },
+                // date as 2026-12-08 (local time, not UTC)
+                toYMD(date) {
+                    const month = String(date.getMonth() + 1).padStart(2, '0')
+                    const day = String(date.getDate()).padStart(2, '0')
+                    return date.getFullYear() + '-' + month + '-' + day
+                },
+                // date as Tue 8 Dec
+                formatDate(date) {
+                    return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+                },
+                // true if another session in the cart has the same date and time
+                hasClash(index) {
+                    const item = this.cart[index]
+                    if (!item) return false
+                    return this.cart.some((other, i) => i !== index && other.date === item.date && other.time === item.time)
                 },
                 // search on the server as the user types
                 async searchLessons() {
@@ -348,6 +419,7 @@
                         name: this.order.name,
                         phone: this.order.phone,
                         username: this.user ? this.user.username : null,
+                        bookings: this.cart.map(item => ({ lessonID: item.lessonID, date: item.date, time: item.time })),
                         lessons: this.lessonsInCart.map(lesson => ({
                             lessonID: lesson.id,
                             spaces: this.cartCount(lesson.id)
@@ -368,6 +440,7 @@
                         this.confirmedName = this.order.name
                         this.orderConfirmed = true
                         this.cart = []
+                        this.pickerIndex = null
                         this.order = { name: '', phone: '' }
                         this.fillOrderFromUser()
                         this.fetchData()
