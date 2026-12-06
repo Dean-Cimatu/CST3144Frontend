@@ -60,6 +60,45 @@
                 <p>Logged in as {{ user.name }} ({{ user.username }})</p>
                 <button v-on:click="logout">Log out</button>
 
+                <!-- teachers and admins: manage working days and sessions -->
+                <div v-if="isStaff">
+                    <h2>Mentor Dashboard</h2>
+                    <p v-if="user.role === 'admin'">
+                        <label>Manage
+                            <select v-model="managedTeacherID" v-on:change="loadDashboard">
+                                <option v-for="teacher in teachers" v-bind:key="teacher.id" v-bind:value="teacher.id">
+                                    {{ teacher.firstName }} {{ teacher.lastName }}
+                                </option>
+                            </select>
+                        </label>
+                    </p>
+
+                    <h3>Working days</h3>
+                    <p>
+                        <label v-for="day in weekDays" v-bind:key="day">
+                            <input type="checkbox" v-bind:value="day" v-model="editDays"> {{ dayNames[day] }}
+                        </label>
+                    </p>
+                    <button v-on:click="saveDays" v-bind:disabled="editDays.length === 0">Save days</button>
+
+                    <h3>Sessions</h3>
+                    <p v-for="lesson in editLessons" v-bind:key="lesson.id">
+                        <input type="text" v-model.trim="lesson.subject">
+                        <input type="text" v-model.trim="lesson.location">
+                        &pound;<input type="number" v-model.number="lesson.price">
+                        <button v-on:click="saveLesson(lesson)">Save</button>
+                    </p>
+
+                    <h3>Add a session</h3>
+                    <p>
+                        <label>Subject <input type="text" v-model.trim="newLesson.subject"></label>
+                        <label>Location <input type="text" v-model.trim="newLesson.location"></label>
+                        <label>Price <input type="number" v-model.number="newLesson.price"></label>
+                        <button v-on:click="addSession" v-bind:disabled="!newLesson.subject || !newLesson.location || !newLesson.price">Add session</button>
+                    </p>
+                    <p v-if="dashboardMessage">{{ dashboardMessage }}</p>
+                </div>
+
                 <!-- weekly timetable of the sessions this user has booked (they repeat every week) -->
                 <h2>My Weekly Timetable</h2>
                 <table>
@@ -202,6 +241,11 @@
                     authMessage: '',
                     myBookings: [],         // { lessonID, day, time } from this user's orders
                     weekDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+                    managedTeacherID: null, // which teacher the dashboard is editing
+                    editDays: [],
+                    editLessons: [],        // copies of the teacher's lessons for the edit boxes
+                    newLesson: { subject: '', location: '', price: null },
+                    dashboardMessage: '',
                     dayNames: { Mon: 'Mondays', Tue: 'Tuesdays', Wed: 'Wednesdays', Thu: 'Thursdays', Fri: 'Fridays', Sat: 'Saturdays', Sun: 'Sundays' }
                 }
             },
@@ -253,6 +297,9 @@
                     return this.regUsernameValid && this.regNameValid && this.regPhoneValid &&
                         this.regEmailValid && this.regPasswordValid
                 },
+                isStaff() {
+                    return this.user !== null && (this.user.role === 'teacher' || this.user.role === 'admin')
+                },
                 canCheckout() {
                     return this.nameIsValid && this.phoneIsValid && this.numberOfItems > 0
                 }
@@ -267,6 +314,7 @@
                     const url = BASE_URL + '/lessons'
                     let response = await fetch(url)
                     this.lessons = await response.json()
+                    this.loadDashboard()
                 },
                 imageUrl(lesson) {
                     return BASE_URL + '/' + lesson.image
@@ -305,7 +353,10 @@
                 },
                 teacherDays(lesson) {
                     const teacher = this.teacherFor(lesson)
-                    return teacher && teacher.days ? teacher.days.map(day => this.dayNames[day]).join(' and ') : ''
+                    if (!teacher || !teacher.days) return ''
+                    const names = teacher.days.map(day => this.dayNames[day])
+                    // "Mondays, Wednesdays and Fridays"
+                    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]
                 },
                 // true if another session in the cart is on the same day and time
                 hasClash(index) {
@@ -330,6 +381,65 @@
                 async fetchTeachers() {
                     let response = await fetch(BASE_URL + '/teachers')
                     this.teachers = await response.json()
+                    this.loadDashboard()
+                },
+                // fill the dashboard with the chosen teacher's days and sessions
+                loadDashboard() {
+                    if (!this.isStaff) return
+                    if (this.managedTeacherID === null) {
+                        this.managedTeacherID = this.user.role === 'admin' ? 1 : this.user.teacherID
+                    }
+                    const teacher = this.teachers.find(t => t.id === this.managedTeacherID)
+                    if (!teacher) return
+                    this.editDays = teacher.days.slice()
+                    this.editLessons = this.lessons
+                        .filter(lesson => teacher.lessons.includes(lesson.id))
+                        .map(lesson => ({ _id: lesson._id, id: lesson.id, subject: lesson.subject, location: lesson.location, price: lesson.price }))
+                },
+                // teacher/admin requests send the login token in the x-token header
+                staffOptions(method, body) {
+                    return {
+                        method: method,
+                        headers: { 'Content-Type': 'application/json', 'x-token': this.user.token },
+                        body: JSON.stringify(body)
+                    }
+                },
+                async saveDays() {
+                    const url = BASE_URL + '/teachers/' + this.managedTeacherID + '/days'
+                    let response = await fetch(url, this.staffOptions('PUT', { days: this.editDays }))
+                    let data = await response.json()
+                    this.dashboardMessage = response.ok ? 'Working days saved' : data.error
+                    await this.fetchTeachers()
+                },
+                // uses the PUT /lessons/:_id route, which can change any attribute of a lesson
+                async saveLesson(lesson) {
+                    const updateBody = { subject: lesson.subject, location: lesson.location, price: lesson.price, alt: lesson.subject }
+                    const options = {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(updateBody)
+                    }
+                    let response = await fetch(BASE_URL + '/lessons/' + lesson._id, options)
+                    this.dashboardMessage = response.ok ? lesson.subject + ' saved' : 'Could not save'
+                    await this.fetchData()
+                },
+                async addSession() {
+                    const body = {
+                        subject: this.newLesson.subject,
+                        location: this.newLesson.location,
+                        price: this.newLesson.price,
+                        teacherID: this.managedTeacherID
+                    }
+                    let response = await fetch(BASE_URL + '/lessons', this.staffOptions('POST', body))
+                    let data = await response.json()
+                    if (response.ok) {
+                        this.dashboardMessage = body.subject + ' added'
+                        this.newLesson = { subject: '', location: '', price: null }
+                        await this.fetchTeachers()
+                        await this.fetchData()
+                    } else {
+                        this.dashboardMessage = data.error
+                    }
                 },
                 // show only the lessons the chosen teacher teaches
                 async filterByTeacher() {
@@ -392,6 +502,8 @@
                     try { localStorage.setItem('user', JSON.stringify(user)) } catch (e) {}
                     this.fillOrderFromUser()
                     this.fetchMyBookings()
+                    this.managedTeacherID = null
+                    this.loadDashboard()
                 },
                 loadUser() {
                     try {
@@ -406,6 +518,8 @@
                 logout() {
                     this.user = null
                     this.myBookings = []
+                    this.managedTeacherID = null
+                    this.dashboardMessage = ''
                     try { localStorage.removeItem('user') } catch (e) {}
                     this.order = { name: '', phone: '' }
                     this.authMessage = 'Logged out'
