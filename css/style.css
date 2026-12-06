@@ -218,33 +218,46 @@ main > p:has(select), main > p:has(input[type="text"]) {
     font-size: 0.95rem;
 }
 
-#lessons > div > button {
-    margin: auto 16px 16px;
-    margin-top: 14px;
-}
-
-/* the "choose your session" picker inside a card */
+/* the two weekly sessions at the bottom of a course card */
 #lessons > div > div {
-    margin: 0 16px 16px;
+    margin: 0 16px 8px;
     padding: 10px;
     background: var(--red-soft);
     border: 1px solid var(--gold-light);
     border-radius: 8px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
     align-items: center;
+    gap: 8px;
+}
+
+#lessons > div > p:last-of-type {
+    margin-bottom: 12px;
+}
+
+#lessons > div > div:nth-of-type(1) {
+    margin-top: auto;
+}
+
+#lessons > div > div:last-child {
+    margin-bottom: 16px;
 }
 
 #lessons > div > div p {
+    flex: 1;
     margin: 0;
-    width: 100%;
     color: var(--red-dark);
     font-weight: 600;
+    line-height: 1.3;
 }
 
 #lessons > div > div button {
     padding: 6px 12px;
+}
+
+/* dashboard: one block per course */
+#account > div > div > div {
+    padding: 4px 0 14px;
+    border-bottom: 1px solid var(--line);
 }
 
 /* ---------- cart ---------- */

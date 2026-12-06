@@ -29,11 +29,12 @@
                 <li v-for="(item, index) in cart" v-bind:key="index">
                     {{ lessonById(item.lessonID).subject }} ({{ lessonById(item.lessonID).location }})
                     &pound;{{ lessonById(item.lessonID).price }}
-                    <select v-model="item.day">
-                        <option v-for="day in teacherFor(lessonById(item.lessonID)).days" v-bind:key="day" v-bind:value="day">{{ dayNames[day] }}</option>
-                    </select>
-                    <select v-model="item.time">
-                        <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
+                    <!-- switch between the two weekly sessions of the course -->
+                    <select v-bind:value="item.lessonID" v-on:change="switchSession(index, Number($event.target.value))">
+                        <option v-for="session in sessionsOf(lessonById(item.lessonID).course)" v-bind:key="session.id" v-bind:value="session.id"
+                            v-bind:disabled="session.id !== item.lessonID && session.availability === 0">
+                            {{ dayNames[session.day] }} {{ session.time }} ({{ session.availability === 0 ? 'full' : session.availability + ' left' }})
+                        </option>
                     </select>
                     <span v-if="hasClash(index)">You already have a session at this time</span>
                     <button v-on:click="removeFromCart(index)">Remove</button>
@@ -65,7 +66,7 @@
                     <h3>{{ teacher.firstName }} {{ teacher.lastName }}</h3>
                     <p>{{ teacher.specialism || 'Specialism coming soon' }}</p>
                     <p>{{ teacher.bio || 'Bio coming soon' }}</p>
-                    <p>Teaches: {{ daysText(teacher) }}, {{ openTime }} - {{ closeTime }}</p>
+                    <p>Teaches: {{ daysText(teacher) }}</p>
                     <button v-on:click="viewMentorSessions(teacher)">View sessions ({{ teacher.lessons.length }})</button>
                 </div>
             </div>
@@ -91,29 +92,40 @@
                         </label>
                     </p>
 
-                    <h3>Working days</h3>
-                    <p>
-                        <label v-for="day in weekDays" v-bind:key="day">
-                            <input type="checkbox" v-bind:value="day" v-model="editDays"> {{ dayNames[day] }}
-                        </label>
-                    </p>
-                    <button v-on:click="saveDays" v-bind:disabled="editDays.length === 0">Save days</button>
+                    <h3>Courses</h3>
+                    <div v-for="course in editCourses" v-bind:key="course.course">
+                        <p>
+                            <input type="text" v-model.trim="course.subject">
+                            <input type="text" v-model.trim="course.location">
+                            &pound;<input type="number" v-model.number="course.price">
+                        </p>
+                        <p v-for="session in course.sessions" v-bind:key="session.id">
+                            <select v-model="session.day">
+                                <option v-for="day in weekDays" v-bind:key="day" v-bind:value="day">{{ dayNames[day] }}</option>
+                            </select>
+                            <select v-model="session.time">
+                                <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
+                            </select>
+                        </p>
+                        <button v-on:click="saveCourse(course)">Save</button>
+                    </div>
 
-                    <h3>Sessions</h3>
-                    <p v-for="lesson in editLessons" v-bind:key="lesson.id">
-                        <input type="text" v-model.trim="lesson.subject">
-                        <input type="text" v-model.trim="lesson.location">
-                        &pound;<input type="number" v-model.number="lesson.price">
-                        <button v-on:click="saveLesson(lesson)">Save</button>
-                    </p>
-
-                    <h3>Add a session</h3>
+                    <h3>Add a course</h3>
                     <p>
-                        <label>Subject <input type="text" v-model.trim="newLesson.subject"></label>
-                        <label>Location <input type="text" v-model.trim="newLesson.location"></label>
-                        <label>Price <input type="number" v-model.number="newLesson.price"></label>
-                        <button v-on:click="addSession" v-bind:disabled="!newLesson.subject || !newLesson.location || !newLesson.price">Add session</button>
+                        <label>Subject <input type="text" v-model.trim="newCourse.subject"></label>
+                        <label>Location <input type="text" v-model.trim="newCourse.location"></label>
+                        <label>Price <input type="number" v-model.number="newCourse.price"></label>
                     </p>
+                    <p v-for="(session, i) in newCourse.sessions" v-bind:key="i">
+                        Session {{ i + 1 }}
+                        <select v-model="session.day">
+                            <option v-for="day in weekDays" v-bind:key="day" v-bind:value="day">{{ dayNames[day] }}</option>
+                        </select>
+                        <select v-model="session.time">
+                            <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
+                        </select>
+                    </p>
+                    <button v-on:click="addCourse" v-bind:disabled="!newCourse.subject || !newCourse.location || !newCourse.price">Add course</button>
                     <p v-if="dashboardMessage">{{ dashboardMessage }}</p>
                 </div>
 
@@ -127,10 +139,10 @@
                     <tr v-for="hour in hours" v-bind:key="hour">
                         <th>{{ hour }}</th>
                         <td v-for="day in weekDays" v-bind:key="day">
-                            <p v-for="(booking, i) in bookingsAt(day, hour)" v-bind:key="i">
-                                {{ lessonById(booking.lessonID).subject }}<br>
-                                {{ lessonById(booking.lessonID).location }}<br>
-                                {{ teacherName(lessonById(booking.lessonID)) }}
+                            <p v-for="(session, i) in bookingsAt(day, hour)" v-bind:key="i">
+                                {{ session.subject }}<br>
+                                {{ session.location }}<br>
+                                {{ teacherName(session) }}
                             </p>
                         </td>
                     </tr>
@@ -203,27 +215,18 @@
                 </label>
             </p>
 
+            <!-- one card per course, each course runs twice a week and each session has its own spaces -->
             <div id="lessons">
-                <div v-for="lesson in sortedLessons" v-bind:key="lesson.id">
-                    <img v-bind:src="imageUrl(lesson)" v-bind:alt="lesson.alt">
-                    <h2>{{ lesson.subject }}</h2>
-                    <p>Location: {{ lesson.location }}</p>
-                    <p>Price: &pound;{{ lesson.price }}</p>
-                    <p>Spaces left: {{ lesson.availability }}</p>
-                    <p>Teacher: {{ teacherName(lesson) }}</p>
-                    <p>Runs: {{ teacherDays(lesson) }}, {{ openTime }} - {{ closeTime }}</p>
-                    <button v-on:click="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">Add to Cart</button>
-                    <!-- after adding, choose the weekly day and hour for that session -->
-                    <div v-if="pickerIndex !== null && cart[pickerIndex] && cart[pickerIndex].lessonID === lesson.id">
-                        <p>Choose your session</p>
-                        <select v-model="cart[pickerIndex].day">
-                            <option v-for="day in teacherFor(lesson).days" v-bind:key="day" v-bind:value="day">{{ dayNames[day] }}</option>
-                        </select>
-                        <select v-model="cart[pickerIndex].time">
-                            <option v-for="hour in hours" v-bind:key="hour" v-bind:value="hour">{{ hour }}</option>
-                        </select>
-                        <button v-on:click="pickerIndex = null">Done</button>
-                        <p v-if="hasClash(pickerIndex)">You already have a session at this time</p>
+                <div v-for="course in sortedCourses" v-bind:key="course.course">
+                    <img v-bind:src="imageUrl(course)" v-bind:alt="course.alt">
+                    <h2>{{ course.subject }}</h2>
+                    <p>Location: {{ course.location }}</p>
+                    <p>Price: &pound;{{ course.price }}</p>
+                    <p>Spaces left: {{ course.availability }}</p>
+                    <p>Teacher: {{ teacherName(course.sessions[0]) }}</p>
+                    <div v-for="lesson in course.sessions" v-bind:key="lesson.id">
+                        <p>{{ dayNames[lesson.day] }} {{ lesson.time }}<br>{{ lesson.availability }} spaces</p>
+                        <button v-on:click="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">Add to Cart</button>
                     </div>
                 </div>
             </div>
@@ -240,10 +243,7 @@
                 return {
                     siteName: 'Emporium of Knowledge',
                     lessons: [],
-                    cart: [],               // one { lessonID, day, time } per booked space, e.g. Tuesdays at 15:00
-                    pickerIndex: null,      // cart item whose day/time picker is open
-                    openTime: '10:00',
-                    closeTime: '18:00',
+                    cart: [],               // one { lessonID } per booked space, each lesson is one weekly session
                     hours: ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'],
                     displayCart: false,
                     sortType: 'subject',
@@ -261,24 +261,25 @@
                     login: { username: '', password: '' },
                     register: { username: '', name: '', phone: '', email: '', password: '' },
                     authMessage: '',
-                    myBookings: [],         // { lessonID, day, time } from this user's orders
+                    myBookings: [],         // lesson ids from this user's orders
                     weekDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
                     managedTeacherID: null, // which teacher the dashboard is editing
-                    editDays: [],
-                    editLessons: [],        // copies of the teacher's lessons for the edit boxes
-                    newLesson: { subject: '', location: '', price: null },
+                    editCourses: [],        // copies of the teacher's courses for the edit boxes
+                    newCourse: { subject: '', location: '', price: null, sessions: [{ day: 'Mon', time: '15:00' }, { day: 'Thu', time: '15:00' }] },
                     dashboardMessage: '',
                     dayNames: { Mon: 'Mondays', Tue: 'Tuesdays', Wed: 'Wednesdays', Thu: 'Thursdays', Fri: 'Fridays', Sat: 'Saturdays', Sun: 'Sundays' }
                 }
             },
             computed: {
-                sortedLessons() {
+                // group the sessions that match the search and teacher filters into courses, then sort them
+                sortedCourses() {
                     const type = this.sortType
                     const direction = this.ascending ? 1 : -1
                     const found = this.lessons.filter(lesson =>
                         (this.searchIDs === null || this.searchIDs.includes(lesson.id)) &&
                         (this.teacherLessonIDs === null || this.teacherLessonIDs.includes(lesson.id)))
-                    return found.sort(function(a, b) {
+                    const courses = this.groupByCourse(found)
+                    return courses.sort(function(a, b) {
                         if (a[type] > b[type]) return 1 * direction
                         if (a[type] < b[type]) return -1 * direction
                         return 0
@@ -335,25 +336,58 @@
                 async fetchData() {
                     const url = BASE_URL + '/lessons'
                     let response = await fetch(url)
-                    this.lessons = await response.json()
+                    let lessons = await response.json()
+                    // spaces already in the cart are still taken after a reload
+                    for (const lesson of lessons) {
+                        lesson.availability -= this.cartCount(lesson.id)
+                    }
+                    this.lessons = lessons
                     this.loadDashboard()
                 },
                 imageUrl(lesson) {
                     return BASE_URL + '/' + lesson.image
                 },
-                // one click adds a space (teacher's first day at 10:00), then the picker lets the user change it
+                // turn a list of sessions into courses: { course, subject, ..., availability: total spaces, sessions }
+                groupByCourse(sessions) {
+                    const courses = []
+                    for (const lesson of sessions) {
+                        let course = courses.find(c => c.course === lesson.course)
+                        if (!course) {
+                            course = { course: lesson.course, subject: lesson.subject, location: lesson.location, price: lesson.price,
+                                image: lesson.image, alt: lesson.alt, availability: 0, sessions: [] }
+                            courses.push(course)
+                        }
+                        course.availability += lesson.availability
+                        course.sessions.push(lesson)
+                    }
+                    for (const course of courses) {
+                        course.sessions.sort((a, b) => this.sessionOrder(a) - this.sessionOrder(b))
+                    }
+                    return courses
+                },
+                // Mon 15:00 comes before Thu 15:00
+                sessionOrder(lesson) {
+                    return this.weekDays.indexOf(lesson.day) * 100 + parseInt(lesson.time)
+                },
+                sessionsOf(course) {
+                    return this.lessons.filter(lesson => lesson.course === course)
+                        .sort((a, b) => this.sessionOrder(a) - this.sessionOrder(b))
+                },
                 addToCart(lesson) {
                     if (this.canAddToCart(lesson)) {
-                        const teacher = this.teacherFor(lesson)
-                        this.cart.push({
-                            lessonID: lesson.id,
-                            day: teacher ? teacher.days[0] : '',
-                            time: this.hours[0]
-                        })
+                        this.cart.push({ lessonID: lesson.id })
                         lesson.availability--
-                        this.pickerIndex = this.cart.length - 1
                         this.orderConfirmed = false
                     }
+                },
+                // move a cart item to the other session: give the space back and take one from the new session
+                switchSession(index, newID) {
+                    const oldLesson = this.lessonById(this.cart[index].lessonID)
+                    const newLesson = this.lessonById(newID)
+                    if (!this.canAddToCart(newLesson)) return
+                    oldLesson.availability++
+                    newLesson.availability--
+                    this.cart[index].lessonID = newID
                 },
                 canAddToCart(lesson) {
                     return lesson.availability > 0
@@ -365,28 +399,26 @@
                     const lesson = this.lessonById(this.cart[index].lessonID)
                     this.cart.splice(index, 1)
                     lesson.availability++
-                    this.pickerIndex = null
                 },
                 lessonById(id) {
                     return this.lessons.find(lesson => lesson.id === id)
                 },
-                teacherFor(lesson) {
-                    return this.teachers.find(t => t.lessons.includes(lesson.id))
-                },
-                teacherDays(lesson) {
-                    return this.daysText(this.teacherFor(lesson))
-                },
+                // the days a teacher works come from their sessions, e.g. "Mondays and Wednesdays"
                 daysText(teacher) {
-                    if (!teacher || !teacher.days) return ''
-                    const names = teacher.days.map(day => this.dayNames[day])
-                    // "Mondays, Wednesdays and Fridays"
+                    const days = this.weekDays.filter(day =>
+                        this.lessons.some(lesson => teacher.lessons.includes(lesson.id) && lesson.day === day))
+                    const names = days.map(day => this.dayNames[day])
+                    if (names.length === 0) return 'No sessions yet'
                     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]
                 },
-                // true if another session in the cart is on the same day and time
+                // true if a different session in the cart is on the same day and time
                 hasClash(index) {
-                    const item = this.cart[index]
-                    if (!item) return false
-                    return this.cart.some((other, i) => i !== index && other.day === item.day && other.time === item.time)
+                    const lesson = this.lessonById(this.cart[index].lessonID)
+                    return this.cart.some((other, i) => {
+                        const otherLesson = this.lessonById(other.lessonID)
+                        return i !== index && otherLesson.id !== lesson.id &&
+                            otherLesson.day === lesson.day && otherLesson.time === lesson.time
+                    })
                 },
                 // search on the server as the user types
                 async searchLessons() {
@@ -407,7 +439,7 @@
                     this.teachers = await response.json()
                     this.loadDashboard()
                 },
-                // fill the dashboard with the chosen teacher's days and sessions
+                // fill the dashboard with copies of the chosen teacher's courses
                 loadDashboard() {
                     if (!this.isStaff) return
                     if (this.managedTeacherID === null) {
@@ -415,10 +447,10 @@
                     }
                     const teacher = this.teachers.find(t => t.id === this.managedTeacherID)
                     if (!teacher) return
-                    this.editDays = teacher.days.slice()
-                    this.editLessons = this.lessons
+                    const sessions = this.lessons
                         .filter(lesson => teacher.lessons.includes(lesson.id))
-                        .map(lesson => ({ _id: lesson._id, id: lesson.id, subject: lesson.subject, location: lesson.location, price: lesson.price }))
+                        .map(lesson => ({ ...lesson }))
+                    this.editCourses = this.groupByCourse(sessions)
                 },
                 // teacher/admin requests send the login token in the x-token header
                 staffOptions(method, body) {
@@ -428,37 +460,45 @@
                         body: JSON.stringify(body)
                     }
                 },
-                async saveDays() {
-                    const url = BASE_URL + '/teachers/' + this.managedTeacherID + '/days'
-                    let response = await fetch(url, this.staffOptions('PUT', { days: this.editDays }))
-                    let data = await response.json()
-                    this.dashboardMessage = response.ok ? 'Working days saved' : data.error
-                    await this.fetchTeachers()
+                // true if the teacher already has a different session at this day and time
+                teacherIsBusy(session) {
+                    const all = this.editCourses.flatMap(course => course.sessions)
+                    return all.some(other => other.id !== session.id && other.day === session.day && other.time === session.time)
                 },
-                // uses the PUT /lessons/:_id route, which can change any attribute of a lesson
-                async saveLesson(lesson) {
-                    const updateBody = { subject: lesson.subject, location: lesson.location, price: lesson.price, alt: lesson.subject }
-                    const options = {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(updateBody)
+                // saves both sessions with the PUT /lessons/:_id route, which can change any attribute of a lesson
+                async saveCourse(course) {
+                    if (course.sessions.some(session => this.teacherIsBusy(session))) {
+                        this.dashboardMessage = 'Two sessions cannot be at the same day and time'
+                        return
                     }
-                    let response = await fetch(BASE_URL + '/lessons/' + lesson._id, options)
-                    this.dashboardMessage = response.ok ? lesson.subject + ' saved' : 'Could not save'
+                    let saved = true
+                    for (const session of course.sessions) {
+                        const updateBody = { subject: course.subject, location: course.location, price: course.price,
+                            alt: course.subject, day: session.day, time: session.time }
+                        const options = {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updateBody)
+                        }
+                        let response = await fetch(BASE_URL + '/lessons/' + session._id, options)
+                        if (!response.ok) saved = false
+                    }
+                    this.dashboardMessage = saved ? course.subject + ' saved' : 'Could not save'
                     await this.fetchData()
                 },
-                async addSession() {
+                async addCourse() {
                     const body = {
-                        subject: this.newLesson.subject,
-                        location: this.newLesson.location,
-                        price: this.newLesson.price,
-                        teacherID: this.managedTeacherID
+                        subject: this.newCourse.subject,
+                        location: this.newCourse.location,
+                        price: this.newCourse.price,
+                        teacherID: this.managedTeacherID,
+                        sessions: this.newCourse.sessions
                     }
                     let response = await fetch(BASE_URL + '/lessons', this.staffOptions('POST', body))
                     let data = await response.json()
                     if (response.ok) {
                         this.dashboardMessage = body.subject + ' added'
-                        this.newLesson = { subject: '', location: '', price: null }
+                        this.newCourse = { subject: '', location: '', price: null, sessions: [{ day: 'Mon', time: '15:00' }, { day: 'Thu', time: '15:00' }] }
                         await this.fetchTeachers()
                         await this.fetchData()
                     } else {
@@ -569,13 +609,17 @@
                     let orders = await response.json()
                     this.myBookings = []
                     for (const order of orders) {
-                        for (const booking of order.bookings || []) {
-                            this.myBookings.push(booking)
+                        for (const item of order.lessons || []) {
+                            if (!this.myBookings.includes(item.lessonID)) {
+                                this.myBookings.push(item.lessonID)
+                            }
                         }
                     }
                 },
+                // booked sessions that run on this day at this time
                 bookingsAt(day, time) {
-                    return this.myBookings.filter(booking => booking.day === day && booking.time === time)
+                    return this.lessons.filter(lesson =>
+                        this.myBookings.includes(lesson.id) && lesson.day === day && lesson.time === time)
                 },
                 fillOrderFromUser() {
                     if (this.user) {
@@ -587,7 +631,6 @@
                         name: this.order.name,
                         phone: this.order.phone,
                         username: this.user ? this.user.username : null,
-                        bookings: this.cart.map(item => ({ lessonID: item.lessonID, day: item.day, time: item.time })),
                         lessons: this.lessonsInCart.map(lesson => ({
                             lessonID: lesson.id,
                             spaces: this.cartCount(lesson.id)
@@ -608,7 +651,6 @@
                         this.confirmedName = this.order.name
                         this.orderConfirmed = true
                         this.cart = []
-                        this.pickerIndex = null
                         this.order = { name: '', phone: '' }
                         this.fillOrderFromUser()
                         this.fetchMyBookings()
