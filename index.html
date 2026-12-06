@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Emporium of Knowledge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap">
     <link rel="stylesheet" href="css/style.css">
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
@@ -70,7 +72,7 @@
         </main>
 
         <!-- account page: log in / register -->
-        <main v-else-if="page === 'account'">
+        <main v-else-if="page === 'account'" id="account">
             <div v-if="user">
                 <h2>My Account</h2>
                 <p>Logged in as {{ user.name }} ({{ user.username }})</p>
@@ -135,12 +137,15 @@
                 </table>
                 <p v-if="myBookings.length === 0">You have not booked any sessions yet.</p>
             </div>
-            <div v-else>
+            <div v-else id="auth">
+                <section>
                 <h2>Log in</h2>
                 <p><label>Username <input type="text" v-model.trim="login.username"></label></p>
                 <p><label>Password <input type="password" v-model="login.password"></label></p>
                 <button v-on:click="loginUser" v-bind:disabled="!login.username || !login.password">Log in</button>
+                </section>
 
+                <section>
                 <h2>Register</h2>
                 <p>
                     <label>Username <input type="text" v-model.trim="register.username"></label>
@@ -163,6 +168,7 @@
                     <span v-if="register.password && !regPasswordValid">6+ characters with a letter and a number</span>
                 </p>
                 <button v-on:click="registerUser" v-bind:disabled="!canRegister">Register</button>
+                </section>
             </div>
             <p v-if="authMessage">{{ authMessage }}</p>
         </main>
