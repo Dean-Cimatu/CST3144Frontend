@@ -12,13 +12,81 @@
 
         <header>
             <h1>{{ siteName }}</h1>
+            <button v-on:click="toggleAccount">{{ user ? user.username : 'Log in' }}</button>
             <button v-on:click="toggleCart" v-bind:disabled="numberOfItems === 0 && !displayCart">
                 {{ displayCart ? 'Back to Lessons' : 'Cart (' + numberOfItems + ')' }}
             </button>
         </header>
 
+        <!-- cart and checkout -->
+        <main v-if="displayCart">
+            <h2>Your Cart</h2>
+            <p v-if="numberOfItems === 0">Your cart is empty.</p>
+            <ul>
+                <li v-for="lesson in lessonsInCart" v-bind:key="lesson.id">
+                    {{ lesson.subject }} ({{ lesson.location }}) x {{ cartCount(lesson.id) }}
+                    = &pound;{{ lesson.price * cartCount(lesson.id) }}
+                    <button v-on:click="removeFromCart(lesson)">Remove</button>
+                </li>
+            </ul>
+            <p v-if="numberOfItems > 0">Total: &pound;{{ cartTotal }}</p>
+
+            <h2>Checkout</h2>
+            <p>
+                <label>Name <input type="text" v-model.trim="order.name"></label>
+                <span v-if="order.name && !nameIsValid">Letters only</span>
+            </p>
+            <p>
+                <label>Phone <input type="text" v-model.trim="order.phone"></label>
+                <span v-if="order.phone && !phoneIsValid">Numbers only</span>
+            </p>
+
+            <button v-on:click="submitCheckout" v-bind:disabled="!canCheckout">Checkout</button>
+
+            <p v-if="orderConfirmed">Thank you {{ confirmedName }}, your order has been submitted!</p>
+        </main>
+
+        <!-- account page: log in / register -->
+        <main v-else-if="page === 'account'">
+            <div v-if="user">
+                <h2>My Account</h2>
+                <p>Logged in as {{ user.name }} ({{ user.username }})</p>
+                <button v-on:click="logout">Log out</button>
+            </div>
+            <div v-else>
+                <h2>Log in</h2>
+                <p><label>Username <input type="text" v-model.trim="login.username"></label></p>
+                <p><label>Password <input type="password" v-model="login.password"></label></p>
+                <button v-on:click="loginUser" v-bind:disabled="!login.username || !login.password">Log in</button>
+
+                <h2>Register</h2>
+                <p>
+                    <label>Username <input type="text" v-model.trim="register.username"></label>
+                    <span v-if="register.username && !regUsernameValid">3-20 letters, numbers or _</span>
+                </p>
+                <p>
+                    <label>Name <input type="text" v-model.trim="register.name"></label>
+                    <span v-if="register.name && !regNameValid">Letters only</span>
+                </p>
+                <p>
+                    <label>Phone <input type="text" v-model.trim="register.phone"></label>
+                    <span v-if="register.phone && !regPhoneValid">Numbers only</span>
+                </p>
+                <p>
+                    <label>Email <input type="text" v-model.trim="register.email"></label>
+                    <span v-if="register.email && !regEmailValid">Not a valid email</span>
+                </p>
+                <p>
+                    <label>Password <input type="password" v-model="register.password"></label>
+                    <span v-if="register.password && !regPasswordValid">6+ characters with a letter and a number</span>
+                </p>
+                <button v-on:click="registerUser" v-bind:disabled="!canRegister">Register</button>
+            </div>
+            <p v-if="authMessage">{{ authMessage }}</p>
+        </main>
+
         <!-- lessons page -->
-        <main v-if="!displayCart">
+        <main v-else>
             <p>
                 <label>Search <input type="text" v-model="searchText" v-on:input="searchLessons"></label>
                 <label>Teacher
@@ -59,34 +127,6 @@
                 </div>
             </div>
         </main>
-
-        <!-- cart and checkout -->
-        <main v-else>
-            <h2>Your Cart</h2>
-            <p v-if="numberOfItems === 0">Your cart is empty.</p>
-            <ul>
-                <li v-for="lesson in lessonsInCart" v-bind:key="lesson.id">
-                    {{ lesson.subject }} ({{ lesson.location }}) x {{ cartCount(lesson.id) }}
-                    = &pound;{{ lesson.price * cartCount(lesson.id) }}
-                    <button v-on:click="removeFromCart(lesson)">Remove</button>
-                </li>
-            </ul>
-            <p v-if="numberOfItems > 0">Total: &pound;{{ cartTotal }}</p>
-
-            <h2>Checkout</h2>
-            <p>
-                <label>Name <input type="text" v-model.trim="order.name"></label>
-                <span v-if="order.name && !nameIsValid">Letters only</span>
-            </p>
-            <p>
-                <label>Phone <input type="text" v-model.trim="order.phone"></label>
-                <span v-if="order.phone && !phoneIsValid">Numbers only</span>
-            </p>
-
-            <button v-on:click="submitCheckout" v-bind:disabled="!canCheckout">Checkout</button>
-
-            <p v-if="orderConfirmed">Thank you {{ confirmedName }}, your order has been submitted!</p>
-        </main>
     </div>
 
     <script type="module">
@@ -110,7 +150,12 @@
                     teacherLessonIDs: null, // ids returned by /teachers/:id/lessons, null = show all
                     order: { name: '', phone: '' },
                     orderConfirmed: false,
-                    confirmedName: ''
+                    confirmedName: '',
+                    page: 'lessons',        // 'lessons' or 'account'
+                    user: null,             // logged in user, null = guest
+                    login: { username: '', password: '' },
+                    register: { username: '', name: '', phone: '', email: '', password: '' },
+                    authMessage: ''
                 }
             },
             computed: {
@@ -141,6 +186,26 @@
                 phoneIsValid() {
                     return /^[0-9]+$/.test(this.order.phone)
                 },
+                regUsernameValid() {
+                    return /^[A-Za-z0-9_]{3,20}$/.test(this.register.username)
+                },
+                regNameValid() {
+                    return /^[A-Za-z]+( [A-Za-z]+)*$/.test(this.register.name)
+                },
+                regPhoneValid() {
+                    return /^[0-9]+$/.test(this.register.phone)
+                },
+                regEmailValid() {
+                    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.register.email)
+                },
+                // at least 6 characters, at least one letter and one number
+                regPasswordValid() {
+                    return /^(?=.*[A-Za-z])(?=.*[0-9]).{6,}$/.test(this.register.password)
+                },
+                canRegister() {
+                    return this.regUsernameValid && this.regNameValid && this.regPhoneValid &&
+                        this.regEmailValid && this.regPasswordValid
+                },
                 canCheckout() {
                     return this.nameIsValid && this.phoneIsValid && this.numberOfItems > 0
                 }
@@ -148,6 +213,7 @@
             created() {
                 this.fetchData()
                 this.fetchTeachers()
+                this.loadUser()
             },
             methods: {
                 async fetchData() {
@@ -212,11 +278,76 @@
                 },
                 toggleCart() {
                     this.displayCart = !this.displayCart
+                    this.page = 'lessons'
+                },
+                toggleAccount() {
+                    this.displayCart = false
+                    this.page = this.page === 'account' ? 'lessons' : 'account'
+                    this.authMessage = ''
+                },
+                async loginUser() {
+                    const options = {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(this.login)
+                    }
+                    let response = await fetch(BASE_URL + '/login', options)
+                    let data = await response.json()
+                    if (response.ok) {
+                        this.saveUser(data)
+                        this.login = { username: '', password: '' }
+                        this.authMessage = 'Welcome back, ' + data.name + '!'
+                    } else {
+                        this.authMessage = data.error
+                    }
+                },
+                async registerUser() {
+                    const options = {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(this.register)
+                    }
+                    let response = await fetch(BASE_URL + '/users', options)
+                    let data = await response.json()
+                    if (response.ok) {
+                        this.saveUser(data)
+                        this.register = { username: '', name: '', phone: '', email: '', password: '' }
+                        this.authMessage = 'Account created, welcome ' + data.name + '!'
+                    } else {
+                        this.authMessage = data.error
+                    }
+                },
+                // remember the user in the browser so a refresh keeps them logged in
+                saveUser(user) {
+                    this.user = user
+                    try { localStorage.setItem('user', JSON.stringify(user)) } catch (e) {}
+                    this.fillOrderFromUser()
+                },
+                loadUser() {
+                    try {
+                        const saved = localStorage.getItem('user')
+                        if (saved) {
+                            this.user = JSON.parse(saved)
+                            this.fillOrderFromUser()
+                        }
+                    } catch (e) {}
+                },
+                logout() {
+                    this.user = null
+                    try { localStorage.removeItem('user') } catch (e) {}
+                    this.order = { name: '', phone: '' }
+                    this.authMessage = 'Logged out'
+                },
+                fillOrderFromUser() {
+                    if (this.user) {
+                        this.order = { name: this.user.name, phone: this.user.phone }
+                    }
                 },
                 async submitCheckout() {
                     const orderData = {
                         name: this.order.name,
                         phone: this.order.phone,
+                        username: this.user ? this.user.username : null,
                         lessons: this.lessonsInCart.map(lesson => ({
                             lessonID: lesson.id,
                             spaces: this.cartCount(lesson.id)
@@ -238,6 +369,7 @@
                         this.orderConfirmed = true
                         this.cart = []
                         this.order = { name: '', phone: '' }
+                        this.fillOrderFromUser()
                         this.fetchData()
                     }
                 },
