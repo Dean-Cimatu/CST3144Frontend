@@ -177,11 +177,26 @@
                     let response = await fetch(BASE_URL + '/orders', options)
 
                     if (response.ok) {
+                        // update spaces for each lesson in the order
+                        for (const lesson of this.lessonsInCart) {
+                            await this.updateLesson(lesson)
+                        }
                         this.confirmedName = this.order.name
                         this.orderConfirmed = true
                         this.cart = []
                         this.order = { name: '', phone: '' }
+                        this.fetchData()
                     }
+                },
+                async updateLesson(lesson) {
+                    const updateBody = { availability: lesson.availability }
+                    const url = BASE_URL + '/lessons/' + lesson._id
+                    const options = {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(updateBody)
+                    }
+                    await fetch(url, options)
                 }
             }
         })
