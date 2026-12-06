@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>After School Club</title>
+    <title>Emporium of Knowledge</title>
     <link rel="stylesheet" href="css/style.css">
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
@@ -12,6 +12,7 @@
 
         <header>
             <h1>{{ siteName }}</h1>
+            <button v-on:click="toggleMentors">{{ page === 'mentors' ? 'Back to Lessons' : 'Mentors' }}</button>
             <button v-on:click="toggleAccount">{{ user ? user.username : 'Log in' }}</button>
             <button v-on:click="toggleCart" v-bind:disabled="numberOfItems === 0 && !displayCart">
                 {{ displayCart ? 'Back to Lessons' : 'Cart (' + numberOfItems + ')' }}
@@ -51,6 +52,21 @@
             <button v-on:click="submitCheckout" v-bind:disabled="!canCheckout">Checkout</button>
 
             <p v-if="orderConfirmed">Thank you {{ confirmedName }}, your order has been submitted!</p>
+        </main>
+
+        <!-- mentors page: photo, specialism, bio and working days of each mentor -->
+        <main v-else-if="page === 'mentors'">
+            <h2>Our Mentors</h2>
+            <div id="mentors">
+                <div v-for="teacher in teachers" v-bind:key="teacher.id">
+                    <img v-bind:src="mentorPhoto(teacher)" v-bind:alt="teacher.firstName + ' ' + teacher.lastName">
+                    <h3>{{ teacher.firstName }} {{ teacher.lastName }}</h3>
+                    <p>{{ teacher.specialism || 'Specialism coming soon' }}</p>
+                    <p>{{ teacher.bio || 'Bio coming soon' }}</p>
+                    <p>Teaches: {{ daysText(teacher) }}, {{ openTime }} - {{ closeTime }}</p>
+                    <button v-on:click="viewMentorSessions(teacher)">View sessions ({{ teacher.lessons.length }})</button>
+                </div>
+            </div>
         </main>
 
         <!-- account page: log in / register -->
@@ -216,7 +232,7 @@
         const myApp = createApp({
             data() {
                 return {
-                    siteName: 'After School Club',
+                    siteName: 'Emporium of Knowledge',
                     lessons: [],
                     cart: [],               // one { lessonID, day, time } per booked space, e.g. Tuesdays at 15:00
                     pickerIndex: null,      // cart item whose day/time picker is open
@@ -352,7 +368,9 @@
                     return this.teachers.find(t => t.lessons.includes(lesson.id))
                 },
                 teacherDays(lesson) {
-                    const teacher = this.teacherFor(lesson)
+                    return this.daysText(this.teacherFor(lesson))
+                },
+                daysText(teacher) {
                     if (!teacher || !teacher.days) return ''
                     const names = teacher.days.map(day => this.dayNames[day])
                     // "Mondays, Wednesdays and Fridays"
@@ -458,6 +476,20 @@
                 toggleCart() {
                     this.displayCart = !this.displayCart
                     this.page = 'lessons'
+                },
+                toggleMentors() {
+                    this.displayCart = false
+                    this.page = this.page === 'mentors' ? 'lessons' : 'mentors'
+                },
+                // photos are served by the back-end's static file middleware, grey box until one is added
+                mentorPhoto(teacher) {
+                    return BASE_URL + '/' + (teacher.photo || 'images/default.svg')
+                },
+                // jump to the lessons page showing only this mentor's sessions
+                viewMentorSessions(teacher) {
+                    this.page = 'lessons'
+                    this.teacherID = teacher.id
+                    this.filterByTeacher()
                 },
                 toggleAccount() {
                     this.displayCart = false
