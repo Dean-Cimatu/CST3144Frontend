@@ -15,7 +15,7 @@
         <header>
             <h1>{{ siteName }}</h1>
             <button v-on:click="toggleMentors">{{ page === 'mentors' ? 'Back to Lessons' : 'Mentors' }}</button>
-            <button v-on:click="toggleAccount">{{ user ? user.username : 'Log in' }}</button>
+            <button v-on:click="toggleAccount">{{ user ? user.username : 'My Account' }}</button>
             <button v-on:click="toggleCart" v-bind:disabled="numberOfItems === 0 && !displayCart">
                 {{ displayCart ? 'Back to Lessons' : 'Cart (' + numberOfItems + ')' }}
             </button>
@@ -52,6 +52,7 @@
                 <span v-if="order.phone && !phoneIsValid">Numbers only</span>
             </p>
 
+            <p>Your sessions will show on My Weekly Timetable (under My Account), found by your phone number.</p>
             <button v-on:click="submitCheckout" v-bind:disabled="!canCheckout">Checkout</button>
 
             <p v-if="orderConfirmed">Thank you {{ confirmedName }}, your order has been submitted!</p>
@@ -135,25 +136,6 @@
                     <p v-if="dashboardMessage">{{ dashboardMessage }}</p>
                 </div>
 
-                <!-- weekly timetable of the sessions this user has booked (they repeat every week) -->
-                <h2>My Weekly Timetable</h2>
-                <table>
-                    <tr>
-                        <th></th>
-                        <th v-for="day in weekDays" v-bind:key="day">{{ dayNames[day] }}</th>
-                    </tr>
-                    <tr v-for="hour in hours" v-bind:key="hour">
-                        <th>{{ hour }}</th>
-                        <td v-for="day in weekDays" v-bind:key="day">
-                            <p v-for="(session, i) in bookingsAt(day, hour)" v-bind:key="i">
-                                {{ session.subject }}<br>
-                                {{ session.location }}<br>
-                                {{ teacherName(session) }}
-                            </p>
-                        </td>
-                    </tr>
-                </table>
-                <p v-if="myBookings.length === 0">You have not booked any sessions yet.</p>
             </div>
             <div v-else id="auth">
                 <section>
@@ -189,6 +171,35 @@
                 </section>
             </div>
             <p v-if="authMessage">{{ authMessage }}</p>
+
+            <!-- weekly timetable: found by phone number, from the account or saved in this browser after checkout -->
+            <h2>My Weekly Timetable</h2>
+            <p v-if="!user">
+                <label>Phone <input type="text" v-model.trim="myPhone"></label>
+                <button v-on:click="lookupSchedule" v-bind:disabled="!myPhoneValid">Show my sessions</button>
+            </p>
+            <table>
+                <tr>
+                    <th></th>
+                    <th v-for="day in weekDays" v-bind:key="day">{{ dayNames[day] }}</th>
+                </tr>
+                <tr v-for="hour in hours" v-bind:key="hour">
+                    <th>{{ hour }}</th>
+                    <td v-for="day in weekDays" v-bind:key="day">
+                        <p v-for="(session, i) in bookingsAt(day, hour)" v-bind:key="'b' + i">
+                            {{ session.subject }}<br>
+                            {{ session.location }}<br>
+                            {{ teacherName(session) }}
+                        </p>
+                        <p v-for="(session, i) in cartAt(day, hour)" v-bind:key="'c' + i">
+                            <em>In cart</em><br>
+                            {{ session.subject }}<br>
+                            {{ session.location }}
+                        </p>
+                    </td>
+                </tr>
+            </table>
+            <p v-if="myBookings.length === 0 && numberOfItems === 0">You have not booked any sessions yet.</p>
         </main>
 
         <!-- lessons page -->
@@ -291,7 +302,8 @@
                     login: { username: '', password: '' },
                     register: { username: '', name: '', phone: '', email: '', password: '' },
                     authMessage: '',
-                    myBookings: [],         // lesson ids from this user's orders
+                    myBookings: [],         // lesson ids from the orders made with myPhone
+                    myPhone: '',            // phone number the timetable is found by
                     weekDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
                     managedTeacherID: null, // which teacher the dashboard is editing
                     editCourses: [],        // copies of the teacher's courses for the edit boxes
@@ -329,6 +341,9 @@
                 },
                 phoneIsValid() {
                     return /^[0-9]+$/.test(this.order.phone)
+                },
+                myPhoneValid() {
+                    return /^[0-9]+$/.test(this.myPhone)
                 },
                 regUsernameValid() {
                     return /^[A-Za-z0-9_]{3,20}$/.test(this.register.username)
@@ -630,33 +645,47 @@
                     this.user = user
                     try { localStorage.setItem('user', JSON.stringify(user)) } catch (e) {}
                     this.fillOrderFromUser()
+                    this.myPhone = user.phone
                     this.fetchMyBookings()
                     this.managedTeacherID = null
                     this.loadDashboard()
                 },
+                // a logged in user uses their account phone, a guest uses the phone saved at their last checkout
                 loadUser() {
                     try {
                         const saved = localStorage.getItem('user')
                         if (saved) {
                             this.user = JSON.parse(saved)
                             this.fillOrderFromUser()
-                            this.fetchMyBookings()
+                            this.myPhone = this.user.phone
+                        } else {
+                            this.myPhone = localStorage.getItem('phone') || ''
                         }
                     } catch (e) {}
+                    this.fetchMyBookings()
+                },
+                // guest typed their phone number on the account page
+                lookupSchedule() {
+                    try { localStorage.setItem('phone', this.myPhone) } catch (e) {}
+                    this.fetchMyBookings()
                 },
                 logout() {
                     this.user = null
                     this.myBookings = []
+                    this.myPhone = ''
                     this.managedTeacherID = null
                     this.dashboardMessage = ''
-                    try { localStorage.removeItem('user') } catch (e) {}
+                    try { localStorage.removeItem('user'); localStorage.removeItem('phone') } catch (e) {}
                     this.order = { name: '', phone: '' }
                     this.authMessage = 'Logged out'
                 },
-                // get every session this user has booked from their orders
+                // get every session booked with myPhone from the orders
                 async fetchMyBookings() {
-                    if (!this.user) return
-                    let response = await fetch(BASE_URL + '/orders/user/' + this.user.username)
+                    if (!this.myPhoneValid) {
+                        this.myBookings = []
+                        return
+                    }
+                    let response = await fetch(BASE_URL + '/orders/phone/' + this.myPhone)
                     let orders = await response.json()
                     this.myBookings = []
                     for (const order of orders) {
@@ -671,6 +700,11 @@
                 bookingsAt(day, time) {
                     return this.lessons.filter(lesson =>
                         this.myBookings.includes(lesson.id) && lesson.day === day && lesson.time === time)
+                },
+                // sessions in the cart (not ordered yet) that run on this day at this time
+                cartAt(day, time) {
+                    const ids = this.cart.map(item => item.lessonID)
+                    return this.lessons.filter(lesson => ids.includes(lesson.id) && lesson.day === day && lesson.time === time)
                 },
                 fillOrderFromUser() {
                     if (this.user) {
@@ -701,6 +735,11 @@
                         }
                         this.confirmedName = this.order.name
                         this.orderConfirmed = true
+                        // guests: remember the phone in this browser so the timetable finds the order next time
+                        if (!this.user) {
+                            this.myPhone = this.order.phone
+                            try { localStorage.setItem('phone', this.myPhone) } catch (e) {}
+                        }
                         this.cart = []
                         this.order = { name: '', phone: '' }
                         this.fillOrderFromUser()

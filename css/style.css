@@ -414,6 +414,18 @@ td p {
     line-height: 1.3;
 }
 
+/* sessions still in the cart: dashed and lighter until the order is placed */
+td p:has(em) {
+    background: var(--cream);
+    border: 1px dashed var(--gold);
+    border-left: 3px dashed var(--gold);
+}
+
+td em {
+    font-weight: 600;
+    color: var(--red);
+}
+
 /* ---------- mentors page ---------- */
 
 #mentors {
