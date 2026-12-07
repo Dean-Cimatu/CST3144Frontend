@@ -128,6 +128,29 @@
                     </p>
                     <button v-on:click="addCourse" v-bind:disabled="!newCourse.subject || !newCourse.location || !newCourse.price">Add course</button>
 
+                    <!-- admin only: every session in its time slot with who has booked it, from GET /orders -->
+                    <div v-if="user.role === 'admin'">
+                        <h3>All bookings</h3>
+                        <table>
+                            <tr>
+                                <th></th>
+                                <th v-for="day in weekDays" v-bind:key="day">{{ dayNames[day] }}</th>
+                            </tr>
+                            <tr v-for="hour in hours" v-bind:key="hour">
+                                <th>{{ hour }}</th>
+                                <td v-for="day in weekDays" v-bind:key="day">
+                                    <p v-for="session in sessionsAt(day, hour)" v-bind:key="session.id">
+                                        {{ session.subject }}, {{ session.location }}<br>
+                                        {{ teacherName(session) }}: {{ bookedCount(session.id) }} booked, {{ session.availability }} left
+                                        <template v-for="(booker, i) in bookersOf(session.id)" v-bind:key="i">
+                                            <br>{{ booker.name }} ({{ booker.phone }}){{ booker.spaces > 1 ? ' x' + booker.spaces : '' }}
+                                        </template>
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+
                     <div v-if="user.role === 'admin'">
                         <h3>Reset</h3>
                         <p>Puts every session back to 5 spaces and deletes all orders.</p>
@@ -312,6 +335,7 @@
                     authMessage: '',
                     myBookings: [],         // lesson ids from the orders made with myPhone
                     myPhone: '',            // phone number the timetable is found by
+                    allOrders: [],          // every order, only loaded for the admin
                     weekDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
                     managedTeacherID: null, // which teacher the dashboard is editing
                     editCourses: [],        // copies of the teacher's courses for the edit boxes
@@ -598,6 +622,7 @@
                     this.cart = []
                     await this.fetchData()
                     this.fetchMyBookings()
+                    this.fetchAllOrders()
                 },
                 // show only the lessons the chosen teacher teaches
                 async filterByTeacher() {
@@ -681,6 +706,7 @@
                     this.fillOrderFromUser()
                     this.myPhone = user.phone
                     this.fetchMyBookings()
+                    this.fetchAllOrders()
                     this.managedTeacherID = null
                     this.loadDashboard()
                 },
@@ -697,6 +723,7 @@
                         }
                     } catch (e) {}
                     this.fetchMyBookings()
+                    this.fetchAllOrders()
                 },
                 // guest typed their phone number on the account page
                 lookupSchedule() {
@@ -706,6 +733,7 @@
                 logout() {
                     this.user = null
                     this.myBookings = []
+                    this.allOrders = []
                     this.myPhone = ''
                     this.managedTeacherID = null
                     this.dashboardMessage = ''
@@ -729,6 +757,31 @@
                             }
                         }
                     }
+                },
+                // admin: load every order for the All bookings table
+                async fetchAllOrders() {
+                    if (!this.user || this.user.role !== 'admin') return
+                    let response = await fetch(BASE_URL + '/orders')
+                    this.allOrders = await response.json()
+                },
+                // every session that runs on this day at this time
+                sessionsAt(day, time) {
+                    return this.lessons.filter(lesson => lesson.day === day && lesson.time === time)
+                },
+                // who booked a session, e.g. [{ name, phone, spaces }]
+                bookersOf(lessonID) {
+                    const bookers = []
+                    for (const order of this.allOrders) {
+                        for (const item of order.lessons || []) {
+                            if (item.lessonID === lessonID) {
+                                bookers.push({ name: order.name, phone: order.phone, spaces: item.spaces })
+                            }
+                        }
+                    }
+                    return bookers
+                },
+                bookedCount(lessonID) {
+                    return this.bookersOf(lessonID).reduce((total, booker) => total + booker.spaces, 0)
                 },
                 // booked sessions that run on this day at this time
                 bookingsAt(day, time) {
@@ -778,6 +831,7 @@
                         this.order = { name: '', phone: '' }
                         this.fillOrderFromUser()
                         this.fetchMyBookings()
+                        this.fetchAllOrders()
                         this.fetchData()
                     }
                 },
