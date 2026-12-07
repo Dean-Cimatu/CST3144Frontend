@@ -68,7 +68,7 @@
                     <p>{{ teacher.specialism || 'Specialism coming soon' }}</p>
                     <p>{{ teacher.bio || 'Bio coming soon' }}</p>
                     <p>Teaches: {{ daysText(teacher) }}</p>
-                    <button v-on:click="viewMentorSessions(teacher)">View sessions ({{ teacher.lessons.length }})</button>
+                    <button v-on:click="viewMentorSessions(teacher)">View courses ({{ courseCount(teacher) }})</button>
                 </div>
             </div>
         </main>
@@ -249,25 +249,24 @@
         </main>
 
         <!-- pop up after Add to Cart: the space is already in the cart, pick which weekly session it is for -->
-        <div id="popup" v-if="sessionIndex !== null && cart[sessionIndex]" v-on:click.self="sessionIndex = null">
+        <!-- the space is held for the course until the user picks a day, cancel gives it back -->
+        <div id="popup" v-if="sessionIndex !== null && cart[sessionIndex]" v-on:click.self="cancelPending">
             <div>
                 <h2>Choose your session</h2>
                 <p>
-                    {{ lessonById(cart[sessionIndex].lessonID).subject }} with {{ teacherName(lessonById(cart[sessionIndex].lessonID)) }},
-                    {{ lessonById(cart[sessionIndex].lessonID).location }}, &pound;{{ lessonById(cart[sessionIndex].lessonID).price }}
+                    {{ sessionsOf(cart[sessionIndex].course)[0].subject }} with {{ teacherName(sessionsOf(cart[sessionIndex].course)[0]) }},
+                    {{ sessionsOf(cart[sessionIndex].course)[0].location }}, &pound;{{ sessionsOf(cart[sessionIndex].course)[0].price }}
                 </p>
                 <div id="sessions">
-                    <div v-for="session in sessionsOf(lessonById(cart[sessionIndex].lessonID).course)" v-bind:key="session.id">
+                    <div v-for="session in sessionsOf(cart[sessionIndex].course)" v-bind:key="session.id">
                         <h3>{{ dayNames[session.day] }}</h3>
                         <p>{{ session.time }} every week</p>
                         <p>{{ session.availability }} spaces left</p>
-                        <strong v-if="session.id === cart[sessionIndex].lessonID">Your choice</strong>
-                        <button v-else v-on:click="switchSession(sessionIndex, session.id)" v-bind:disabled="session.availability === 0">Choose</button>
+                        <button v-on:click="chooseSession(sessionIndex, session)" v-bind:disabled="session.availability === 0">Choose</button>
                     </div>
                 </div>
                 <p>
-                    <button v-on:click="sessionIndex = null">Done</button>
-                    <button v-on:click="toggleCart">Go to Cart</button>
+                    <button v-on:click="cancelPending">Cancel</button>
                 </p>
             </div>
         </div>
@@ -321,6 +320,9 @@
                         (this.searchIDs === null || this.searchIDs.includes(lesson.id)) &&
                         (this.teacherLessonIDs === null || this.teacherLessonIDs.includes(lesson.id)))
                     const courses = this.groupByCourse(found)
+                    for (const course of courses) {
+                        course.availability -= this.pendingFor(course.course)
+                    }
                     return courses.sort(function(a, b) {
                         if (a[type] > b[type]) return 1 * direction
                         if (a[type] < b[type]) return -1 * direction
@@ -422,12 +424,32 @@
                 sessionsText(course) {
                     return course.sessions.map(lesson => this.dayNames[lesson.day] + ' ' + lesson.time).join(' and ')
                 },
+                // one click holds a space for the course (cart count goes up, spaces left goes down),
+                // then the pop up asks which day the space is for
                 addCourseToCart(course) {
-                    const session = course.sessions.find(lesson => lesson.availability > 0)
-                    if (session) {
-                        this.addToCart(session)
+                    if (this.canAddToCart(course)) {
+                        this.cart.push({ lessonID: null, course: course.course })
                         this.sessionIndex = this.cart.length - 1
+                        this.orderConfirmed = false
                     }
+                },
+                // spaces held for a course whose day has not been picked yet
+                pendingFor(course) {
+                    return this.cart.filter(item => item.course === course && item.lessonID === null).length
+                },
+                chooseSession(index, lesson) {
+                    if (!this.canAddToCart(lesson)) return
+                    lesson.availability--
+                    this.cart[index].lessonID = lesson.id
+                    this.sessionIndex = null
+                },
+                // closing the pop up without picking a day gives the space back
+                cancelPending() {
+                    const item = this.cart[this.sessionIndex]
+                    if (item && item.lessonID === null) {
+                        this.cart.splice(this.sessionIndex, 1)
+                    }
+                    this.sessionIndex = null
                 },
                 addToCart(lesson) {
                     if (this.canAddToCart(lesson)) {
@@ -585,7 +607,7 @@
                     return teacher ? teacher.firstName + ' ' + teacher.lastName : ''
                 },
                 toggleCart() {
-                    this.sessionIndex = null
+                    this.cancelPending()
                     this.displayCart = !this.displayCart
                     this.page = 'lessons'
                 },
@@ -596,6 +618,11 @@
                 // photos are served by the back-end's static file middleware, grey box until one is added
                 mentorPhoto(teacher) {
                     return BASE_URL + '/' + (teacher.photo || 'images/default.svg')
+                },
+                // each course has two sessions, so count the different course numbers
+                courseCount(teacher) {
+                    const courses = this.lessons.filter(lesson => teacher.lessons.includes(lesson.id)).map(lesson => lesson.course)
+                    return new Set(courses).size
                 },
                 // jump to the lessons page showing only this mentor's sessions
                 viewMentorSessions(teacher) {

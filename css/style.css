@@ -201,7 +201,9 @@ main > p:has(select), main > p:has(input[type="text"]) {
 #lessons img {
     width: 100%;
     height: 140px;
-    object-fit: cover;
+    padding: 16px;
+    object-fit: contain;
+    image-rendering: pixelated;
     background: var(--red-soft);
 }
 
@@ -448,6 +450,7 @@ td em {
     height: 120px;
     border-radius: 50%;
     object-fit: cover;
+    image-rendering: pixelated;
     border: 3px solid var(--gold);
     background: var(--red-soft);
 }
