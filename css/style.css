@@ -223,6 +223,47 @@ main > p:has(select), main > p:has(input[type="text"]) {
     margin-top: 14px;
 }
 
+/* choose your session page: the two weekly sessions side by side */
+#sessions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 20px;
+    max-width: 600px;
+    margin: 16px 0;
+}
+
+#sessions > div {
+    padding: 4px 20px 20px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--gold);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    text-align: center;
+}
+
+#sessions p {
+    margin: 4px 0;
+    color: var(--muted);
+}
+
+#sessions button, #sessions strong {
+    display: block;
+    margin-top: 10px;
+    width: 100%;
+}
+
+#sessions strong {
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--gold);
+    color: var(--red-dark);
+}
+
+main > p > button + button {
+    margin-left: 8px;
+}
+
 /* dashboard: one block per course */
 #account > div > div > div {
     padding: 4px 0 14px;

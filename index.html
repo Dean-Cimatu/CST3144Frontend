@@ -191,6 +191,29 @@
             <p v-if="authMessage">{{ authMessage }}</p>
         </main>
 
+        <!-- opens after Add to Cart: the space is already in the cart, pick which weekly session it is for -->
+        <main v-else-if="page === 'session' && cart[sessionIndex]">
+            <h2>Choose your session</h2>
+            <p>
+                {{ lessonById(cart[sessionIndex].lessonID).subject }} with {{ teacherName(lessonById(cart[sessionIndex].lessonID)) }},
+                {{ lessonById(cart[sessionIndex].lessonID).location }}, &pound;{{ lessonById(cart[sessionIndex].lessonID).price }}
+            </p>
+            <p>A space has been added to your cart. Pick the day that suits you:</p>
+            <div id="sessions">
+                <div v-for="session in sessionsOf(lessonById(cart[sessionIndex].lessonID).course)" v-bind:key="session.id">
+                    <h3>{{ dayNames[session.day] }}</h3>
+                    <p>{{ session.time }} every week</p>
+                    <p>{{ session.availability }} spaces left</p>
+                    <strong v-if="session.id === cart[sessionIndex].lessonID">Your choice</strong>
+                    <button v-else v-on:click="switchSession(sessionIndex, session.id)" v-bind:disabled="session.availability === 0">Choose</button>
+                </div>
+            </div>
+            <p>
+                <button v-on:click="page = 'lessons'">Back to Lessons</button>
+                <button v-on:click="toggleCart">Go to Cart</button>
+            </p>
+        </main>
+
         <!-- lessons page -->
         <main v-else>
             <p>
@@ -249,6 +272,7 @@
                     siteName: 'Emporium of Knowledge',
                     lessons: [],
                     cart: [],               // one { lessonID } per booked space, each lesson is one weekly session
+                    sessionIndex: null,     // cart item shown on the choose your session page
                     hours: ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'],
                     displayCart: false,
                     sortType: 'subject',
@@ -386,6 +410,8 @@
                     const session = course.sessions.find(lesson => lesson.availability > 0)
                     if (session) {
                         this.addToCart(session)
+                        this.sessionIndex = this.cart.length - 1
+                        this.page = 'session'
                     }
                 },
                 addToCart(lesson) {
