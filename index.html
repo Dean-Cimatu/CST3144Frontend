@@ -126,6 +126,12 @@
                         </select>
                     </p>
                     <button v-on:click="addCourse" v-bind:disabled="!newCourse.subject || !newCourse.location || !newCourse.price">Add course</button>
+
+                    <div v-if="user.role === 'admin'">
+                        <h3>Reset</h3>
+                        <p>Puts every session back to 5 spaces and deletes all orders.</p>
+                        <button v-on:click="resetData">Reset spaces and orders</button>
+                    </div>
                     <p v-if="dashboardMessage">{{ dashboardMessage }}</p>
                 </div>
 
@@ -513,6 +519,15 @@
                     } else {
                         this.dashboardMessage = data.error
                     }
+                },
+                async resetData() {
+                    if (!confirm('Reset all spaces to 5 and delete every order?')) return
+                    let response = await fetch(BASE_URL + '/reset', this.staffOptions('POST', {}))
+                    let data = await response.json()
+                    this.dashboardMessage = response.ok ? 'Reset done, ' + data.ordersRemoved + ' orders removed' : data.error
+                    this.cart = []
+                    await this.fetchData()
+                    this.fetchMyBookings()
                 },
                 // show only the lessons the chosen teacher teaches
                 async filterByTeacher() {
