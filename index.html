@@ -224,10 +224,9 @@
                     <p>Price: &pound;{{ course.price }}</p>
                     <p>Spaces left: {{ course.availability }}</p>
                     <p>Teacher: {{ teacherName(course.sessions[0]) }}</p>
-                    <div v-for="lesson in course.sessions" v-bind:key="lesson.id">
-                        <p>{{ dayNames[lesson.day] }} {{ lesson.time }}<br>{{ lesson.availability }} spaces</p>
-                        <button v-on:click="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">Add to Cart</button>
-                    </div>
+                    <p>Runs: {{ sessionsText(course) }}</p>
+                    <!-- adds a space in the first session with room, the cart lets the user switch session -->
+                    <button v-on:click="addCourseToCart(course)" v-bind:disabled="!canAddToCart(course)">Add to Cart</button>
                 </div>
             </div>
         </main>
@@ -372,6 +371,16 @@
                 sessionsOf(course) {
                     return this.lessons.filter(lesson => lesson.course === course)
                         .sort((a, b) => this.sessionOrder(a) - this.sessionOrder(b))
+                },
+                // e.g. "Mondays 15:00 and Wednesdays 15:00"
+                sessionsText(course) {
+                    return course.sessions.map(lesson => this.dayNames[lesson.day] + ' ' + lesson.time).join(' and ')
+                },
+                addCourseToCart(course) {
+                    const session = course.sessions.find(lesson => lesson.availability > 0)
+                    if (session) {
+                        this.addToCart(session)
+                    }
                 },
                 addToCart(lesson) {
                     if (this.canAddToCart(lesson)) {
