@@ -214,6 +214,12 @@
                         </option>
                     </select>
                 </label>
+                <label>Day
+                    <select v-model="dayFilter">
+                        <option value="">All days</option>
+                        <option v-for="day in weekDays" v-bind:key="day" v-bind:value="day">{{ dayNames[day] }}</option>
+                    </select>
+                </label>
             </p>
             <p>
                 <label>Sort by
@@ -239,9 +245,11 @@
                     <h2>{{ course.subject }}</h2>
                     <p>Location: {{ course.location }}</p>
                     <p>Price: &pound;{{ course.price }}</p>
-                    <p>Spaces left: {{ course.availability }}</p>
                     <p>Teacher: {{ teacherName(course.sessions[0]) }}</p>
-                    <p>Runs: {{ sessionsText(course) }}</p>
+                    <!-- each weekly session has its own 5 spaces -->
+                    <p v-for="session in course.sessions" v-bind:key="session.id">
+                        {{ dayNames[session.day] }} {{ session.time }}: {{ session.availability }} spaces left
+                    </p>
                     <!-- adds a space in the first session with room, the cart lets the user switch session -->
                     <button v-on:click="addCourseToCart(course)" v-bind:disabled="!canAddToCart(course)">Add to Cart</button>
                 </div>
@@ -293,6 +301,7 @@
                     teachers: [],
                     teacherID: '',          // '' = all teachers
                     teacherLessonIDs: null, // ids returned by /teachers/:id/lessons, null = show all
+                    dayFilter: '',          // '' = all days
                     order: { name: '', phone: '' },
                     orderConfirmed: false,
                     confirmedName: '',
@@ -319,7 +328,9 @@
                     const found = this.lessons.filter(lesson =>
                         (this.searchIDs === null || this.searchIDs.includes(lesson.id)) &&
                         (this.teacherLessonIDs === null || this.teacherLessonIDs.includes(lesson.id)))
-                    const courses = this.groupByCourse(found)
+                    // day filter: keep a course if one of its sessions is on that day
+                    const courses = this.groupByCourse(found).filter(course =>
+                        this.dayFilter === '' || course.sessions.some(session => session.day === this.dayFilter))
                     for (const course of courses) {
                         course.availability -= this.pendingFor(course.course)
                     }
@@ -419,10 +430,6 @@
                 sessionsOf(course) {
                     return this.lessons.filter(lesson => lesson.course === course)
                         .sort((a, b) => this.sessionOrder(a) - this.sessionOrder(b))
-                },
-                // e.g. "Mondays 15:00 and Wednesdays 15:00"
-                sessionsText(course) {
-                    return course.sessions.map(lesson => this.dayNames[lesson.day] + ' ' + lesson.time).join(' and ')
                 },
                 // one click holds a space for the course (cart count goes up, spaces left goes down),
                 // then the pop up asks which day the space is for
